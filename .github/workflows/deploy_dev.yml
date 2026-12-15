@@ -1,0 +1,78 @@
+# Premium Gaming Helper: every push to development updates this backend on the DEV server (the Playcode server, /www/wwwroot/premium-admin-api-dev.playcod.in).
+# Same steps as Playcode's own deploy. Needs the GitHub secret PREMIUMSSHKEY (setup/server-dev/CI-CD-STEPS.md).
+name: Deploy to Premium Development Server
+
+on:
+  push:
+    branches:
+      - development
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check the JavaScript files
+        run: find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.PREMIUMSSHKEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Add server to known_hosts
+        run: ssh-keyscan -H 184.107.6.82 >> ~/.ssh/known_hosts
+
+      - name: Check the server is set up
+        run: |
+          ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 "test -f /www/wwwroot/premium-admin-api-dev.playcod.in/.env" || { echo "::error::/www/wwwroot/premium-admin-api-dev.playcod.in/.env is missing: do the first server setup (setup/server-dev/SERVER-STEPS.md) before deploying."; exit 1; }
+
+      # The server keeps its own .env, logs and uploaded files: never sent, never deleted.
+      - name: Copy files to the server
+        run: |
+          rsync -avz --delete \
+            --exclude='node_modules' \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.env' \
+            --exclude='*.log' \
+            --filter='P assets/uploads/' \
+            --filter='P errors/' \
+            -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no" \
+            ./ root@184.107.6.82:/www/wwwroot/premium-admin-api-dev.playcod.in/
+
+      - name: Install dependencies
+        run: |
+          ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 bash << 'SSH'
+            set -e
+            export PATH="/www/server/nvm/versions/node/v24.13.0/bin:$PATH"
+            cd /www/wwwroot/premium-admin-api-dev.playcod.in
+            echo ">>> Node: $(node -v), NPM: $(npm -v)"
+            npm install --prefer-offline --no-audit --no-fund
+          SSH
+
+      - name: Restart application with PM2
+        run: |
+          ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 bash << 'SSH'
+            set -e
+            export PATH="/www/server/nvm/versions/node/v24.13.0/bin:$PATH"
+            cd /www/wwwroot/premium-admin-api-dev.playcod.in
+            if pm2 describe premiumAdminDev > /dev/null 2>&1; then
+              pm2 restart premiumAdminDev
+            else
+              pm2 start app.js --name premiumAdminDev
+            fi
+            pm2 save
+            sleep 5
+            pm2 describe premiumAdminDev | grep -E "status|restarts"
+            pm2 logs premiumAdminDev --lines 15 --nostream
+          SSH
