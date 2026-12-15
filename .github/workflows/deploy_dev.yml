@@ -1,4 +1,4 @@
-# Premium Gaming Helper: every push to development updates this backend on the DEV server (the Playcode server, /www/wwwroot/premium-admin-api-dev.playcod.in).
+# Premium Gaming Helper: every push to development updates this backend on the DEV server (the Playcode server, /www/wwwroot/premium-admin-api-dev.gaminghelperonline.com).
 # Same steps as Playcode's own deploy. Needs the GitHub secret PREMIUMSSHKEY (setup/server-dev/CI-CD-STEPS.md).
 name: Deploy to Premium Development Server
 
@@ -34,7 +34,7 @@ jobs:
 
       - name: Check the server is set up
         run: |
-          ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 "test -f /www/wwwroot/premium-admin-api-dev.playcod.in/.env" || { echo "::error::/www/wwwroot/premium-admin-api-dev.playcod.in/.env is missing: do the first server setup (setup/server-dev/SERVER-STEPS.md) before deploying."; exit 1; }
+          ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 "test -f /www/wwwroot/premium-admin-api-dev.gaminghelperonline.com/.env" || { echo "::error::/www/wwwroot/premium-admin-api-dev.gaminghelperonline.com/.env is missing: do the first server setup (setup/server-dev/SERVER-STEPS.md) before deploying."; exit 1; }
 
       # The server keeps its own .env, logs and uploaded files: never sent, never deleted.
       - name: Copy files to the server
@@ -48,14 +48,14 @@ jobs:
             --filter='P assets/uploads/' \
             --filter='P errors/' \
             -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no" \
-            ./ root@184.107.6.82:/www/wwwroot/premium-admin-api-dev.playcod.in/
+            ./ root@184.107.6.82:/www/wwwroot/premium-admin-api-dev.gaminghelperonline.com/
 
       - name: Install dependencies
         run: |
           ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 bash << 'SSH'
             set -e
             export PATH="/www/server/nvm/versions/node/v24.13.0/bin:$PATH"
-            cd /www/wwwroot/premium-admin-api-dev.playcod.in
+            cd /www/wwwroot/premium-admin-api-dev.gaminghelperonline.com
             echo ">>> Node: $(node -v), NPM: $(npm -v)"
             npm install --prefer-offline --no-audit --no-fund
           SSH
@@ -65,7 +65,7 @@ jobs:
           ssh -i ~/.ssh/id_ed25519 root@184.107.6.82 bash << 'SSH'
             set -e
             export PATH="/www/server/nvm/versions/node/v24.13.0/bin:$PATH"
-            cd /www/wwwroot/premium-admin-api-dev.playcod.in
+            cd /www/wwwroot/premium-admin-api-dev.gaminghelperonline.com
             if pm2 describe premiumAdminDev > /dev/null 2>&1; then
               pm2 restart premiumAdminDev
             else
