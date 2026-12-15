@@ -27,6 +27,8 @@ function monthBounds(month) {
 }
 
 const noteOf = (note) => String(note ?? "").trim().slice(0, 255) || null;
+// The Premium log lists joins and level changes (warnings stay in each member's History).
+const LOG_ACTIONS = ["joined", "promote", "demote"];
 
 class PremiumLevelService {
   levelNames() {
@@ -109,6 +111,21 @@ class PremiumLevelService {
     return { data, total, page: p, limit: l, currentMonth: thisMonth, settings };
   }
 
+  async listLog({ action, search, from, to, page = 1, limit = 20 }) {
+    const p = Math.max(1, Number(page) || 1);
+    const l = Math.min(100, Math.max(1, Number(limit) || 20));
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const { rows, total } = await model.listLog({
+      action: LOG_ACTIONS.includes(action) ? action : null,
+      search: String(search || "").trim().slice(0, 100),
+      from: day.test(from || "") ? from : null,
+      to: day.test(to || "") ? to : null,
+      page: p,
+      limit: l,
+    });
+    return { data: rows, total, page: p, limit: l };
+  }
+
   getHistory(userId) {
     return model.getHistory(Number(userId));
   }
@@ -117,6 +134,9 @@ class PremiumLevelService {
   async change(userId, action, { adminId, month, note }) {
     const id = Number(userId);
     if (!Number.isInteger(id) || id <= 0) throw new AppError("Unknown user.", 400);
+    if ((action === "demote" || action === "promote") && !noteOf(note)) {
+      throw new AppError(`Write the reason for this ${action === "demote" ? "demotion" : "promotion"}.`, 400);
+    }
 
     const conn = await model.getConnection();
     try {

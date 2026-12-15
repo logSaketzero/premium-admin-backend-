@@ -11,6 +11,14 @@ class PremiumLevelController {
     }
   }
 
+  async log(req, res, next) {
+    try {
+      return ok(res, await service.listLog(req.query));
+    } catch (error) {
+      return next(error);
+    }
+  }
+
   async history(req, res, next) {
     try {
       return ok(res, await service.getHistory(req.params.userId));

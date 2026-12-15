@@ -18,6 +18,9 @@ router.put("/benefits/:code", controller.setBenefit);
 router.get("/members", controller.list);
 router.get("/members/:userId/history", controller.history);
 
+// Premium log: every join, promotion and demotion, with the admin and the reason
+router.get("/log", controller.log);
+
 // warn | unwarn | demote | promote
 router.post("/members/:userId/:action(warn|unwarn|demote|promote)", controller.change);
 

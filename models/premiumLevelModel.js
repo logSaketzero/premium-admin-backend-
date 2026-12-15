@@ -108,7 +108,7 @@ class PremiumLevelModel {
   async getHistory(userId) {
     const [rows] = await pool.query(
       `SELECT l.id, l.action, l.from_level, l.to_level, l.month, l.deposit_total, l.bet_total, l.deposit_target,
-              l.bet_target, l.note, l.created_at, TRIM(a.user_name) AS admin_name
+              l.bet_target, l.note, l.created_at, COALESCE(TRIM(a.user_name), l.admin_name) AS admin_name
          FROM tbl_premium_level_log l
          LEFT JOIN tbl_admin a ON a.id = l.admin_id
         WHERE l.user_id = ?
@@ -117,6 +117,43 @@ class PremiumLevelModel {
       [userId]
     );
     return rows;
+  }
+
+  // Joins, promotions and demotions of all members, newest first.
+  async listLog({ action, search, from, to, page, limit }) {
+    const where = ["l.action IN ('joined','promote','demote')"];
+    const params = [];
+    if (action) {
+      where.push("l.action = ?");
+      params.push(action);
+    }
+    if (search) {
+      const like = `%${search}%`;
+      where.push("(r.phone LIKE ? OR CONCAT(r.first_name, ' ', r.last_name) LIKE ? OR CAST(l.user_id AS CHAR) = ?)");
+      params.push(like, like, search);
+    }
+    if (from) {
+      where.push("l.created_at >= ?");
+      params.push(`${from} 00:00:00`);
+    }
+    if (to) {
+      where.push("l.created_at < DATE_ADD(?, INTERVAL 1 DAY)");
+      params.push(to);
+    }
+    const whereSql = `WHERE ${where.join(" AND ")}`;
+    const joins = "LEFT JOIN tbl_registration r ON r.id = l.user_id LEFT JOIN tbl_admin a ON a.id = l.admin_id";
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM tbl_premium_level_log l ${joins} ${whereSql}`, params);
+    const [rows] = await pool.query(
+      `SELECT l.id, l.user_id, TRIM(CONCAT(COALESCE(r.first_name, ''), ' ', COALESCE(r.last_name, ''))) AS name, r.phone,
+              l.action, l.from_level, l.to_level, l.month, l.deposit_total, l.bet_total, l.deposit_target, l.bet_target,
+              COALESCE(TRIM(a.user_name), l.admin_name) AS admin_name, l.note, l.created_at
+         FROM tbl_premium_level_log l ${joins}
+         ${whereSql}
+        ORDER BY l.id DESC
+        LIMIT ? OFFSET ?`,
+      [...params, Number(limit), (Number(page) - 1) * Number(limit)]
+    );
+    return { rows, total: Number(total) || 0 };
   }
 
   getConnection() {

@@ -58,7 +58,7 @@ async function wipe(conn, userId) {
   }
 }
 
-const begin = ({ userId, moveId, previousCategory }) =>
+const begin = ({ userId, moveId, previousCategory, markedBy = null }) =>
   transaction(async (conn) => {
     const member = await lockMember(conn, userId);
     if (member && member.status === "active") {
@@ -71,11 +71,11 @@ const begin = ({ userId, moveId, previousCategory }) =>
     }
     await wipe(conn, userId);
     await conn.query(
-      `INSERT INTO tbl_premium_member (user_id, move_id, status, previous_category, started_at)
-       VALUES (?, ?, 'receiving', ?, ?)
+      `INSERT INTO tbl_premium_member (user_id, move_id, status, previous_category, marked_by, started_at)
+       VALUES (?, ?, 'receiving', ?, ?, ?)
        ON DUPLICATE KEY UPDATE move_id = VALUES(move_id), status = 'receiving',
-         previous_category = VALUES(previous_category), started_at = VALUES(started_at)`,
-      [userId, moveId, previousCategory, getISTTime()]
+         previous_category = VALUES(previous_category), marked_by = VALUES(marked_by), started_at = VALUES(started_at)`,
+      [userId, moveId, previousCategory, markedBy, getISTTime()]
     );
     return { alreadyActive: false };
   });
@@ -147,6 +147,14 @@ const activate = ({ userId, moveId, totals }) =>
       `UPDATE tbl_premium_member SET status = 'active', activated_at = ?, rows_moved = ?, files_moved = ?, files_missing = ?
        WHERE user_id = ?`,
       [getISTTime(), totals.rows, totals.files, totals.missing, userId]
+    );
+    // Premium log: when he joined and which Gaming Helper admin marked him.
+    const [[row]] = await conn.query("SELECT previous_category, marked_by FROM tbl_premium_member WHERE user_id = ?", [userId]);
+    await conn.query(
+      `INSERT INTO tbl_premium_level_log (user_id, action, from_level, to_level, admin_id, admin_name, note, created_at)
+       VALUES (?, 'joined', 'premium', 'premium', NULL, ?, ?, ?)`,
+      [userId, row.marked_by ? `${row.marked_by} (Gaming Helper)` : null,
+        `Moved from Gaming Helper${row.previous_category ? ` (was ${row.previous_category})` : ""}`, getISTTime()]
     );
   });
 

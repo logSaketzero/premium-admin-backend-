@@ -39,7 +39,11 @@ const handle = (work) => async (req, res, next) => {
 
 module.exports = {
   begin: handle((req) =>
-    model.begin({ ...ids(req.body), previousCategory: req.body.previousCategory ? String(req.body.previousCategory).slice(0, 20) : null })
+    model.begin({
+      ...ids(req.body),
+      previousCategory: req.body.previousCategory ? String(req.body.previousCategory).slice(0, 20) : null,
+      markedBy: req.body.markedBy ? String(req.body.markedBy).trim().slice(0, 100) || null : null,
+    })
   ),
 
   rows: handle((req) => {
