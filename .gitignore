@@ -1,0 +1,12 @@
+node_modules
+.env
+npm-debug.log*
+
+# Premium: logs and private uploads stay off git
+*.log
+assets/uploads/add_wd_screenshots/
+assets/uploads/bank_balance/
+assets/uploads/deposit/
+assets/uploads/tickets/
+assets/uploads/withdrawal/
+errors/
