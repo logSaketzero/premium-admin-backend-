@@ -103,7 +103,10 @@ class SupportTicketModel {
 
                 r.first_name,
                 r.last_name,
-                r.phone
+                r.phone,
+
+                -- Premium: opened by a user who had Priority support then
+                EXISTS (SELECT 1 FROM tbl_premium_priority_ticket pt WHERE pt.token_no = s.token_no) AS is_priority
 
             FROM tbl_support_ticket s
 

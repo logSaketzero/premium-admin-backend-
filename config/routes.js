@@ -64,6 +64,7 @@ const routes = [
   { path: "/api/users-statistics", file: "usersStatticsRouter" },
   { path: "/api/register-user", file: "registerUserRouter" },
   { path: "/api/track-users", file: "trackUsersRouter" },
+  { path: "/api/premium-levels", file: "premiumLevelRouter" },
   { path: "/api/block-user", file: "blockUserRouter" },
   { path: "/api/login-blocks", file: "loginBlockRouter" },
   { path: "/api/deposits", file: "depositRouter" },
