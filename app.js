@@ -26,7 +26,8 @@ const registerSwagger = require("./config/swagger");
 const errorHandler = require("./errors/errorHandler");
 
 const port = Number(process.env.PORT) || Number(process.env.SERVER_PORT) || 3001;
-const numCPUs = os.cpus().length;
+// WORKERS caps the number of copies (Premium dev shares a server with Playcode live); default: one per core
+const numCPUs = Number(process.env.WORKERS) > 0 ? Number(process.env.WORKERS) : os.cpus().length;
 
 /*
 master process
