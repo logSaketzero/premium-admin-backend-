@@ -45,6 +45,9 @@ jobs:
             --exclude='.github' \
             --exclude='.env' \
             --exclude='*.log' \
+            --exclude='.user.ini' \
+            --filter='P .well-known/' \
+            --filter='P .htaccess' \
             --filter='P assets/uploads/' \
             --filter='P errors/' \
             -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no" \
