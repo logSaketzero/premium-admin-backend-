@@ -9,4 +9,6 @@ assets/uploads/bank_balance/
 assets/uploads/deposit/
 assets/uploads/tickets/
 assets/uploads/withdrawal/
-errors/
+errors/*
+!errors/AppError.js
+!errors/errorHandler.js
