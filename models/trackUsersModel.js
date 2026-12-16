@@ -24,6 +24,29 @@ class TrackUsersModel {
     return { total, nonBlocked, blocked, otherStatus: total - nonBlocked - blocked };
   }
 
+  // Premium: members per level and how many of them are blocked.
+  async getPremiumCounts() {
+    const [[row]] = await db.query(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(r.status = 0), 0) AS blocked,
+              COALESCE(SUM(m.level = 'premium'), 0) AS premium,
+              COALESCE(SUM(m.level = 'lite'), 0) AS lite,
+              COALESCE(SUM(m.level = 'superactive'), 0) AS superactive
+         FROM tbl_premium_member m
+         JOIN tbl_registration r ON r.id = m.user_id
+        WHERE m.status = 'active'`
+    );
+    return {
+      total: Number(row.total) || 0,
+      blocked: Number(row.blocked) || 0,
+      levels: {
+        premium: Number(row.premium) || 0,
+        lite: Number(row.lite) || 0,
+        superactive: Number(row.superactive) || 0,
+      },
+    };
+  }
+
   // Users per category, using the SAME expression the Register User filter uses.
   async getCategoryCounts(bounds) {
     const expr = categoryExpression(bounds);

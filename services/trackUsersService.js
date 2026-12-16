@@ -102,10 +102,11 @@ class TrackUsersService {
     const snapshot = await this.ensureSnapshot();
     try {
       const bounds = getBounds();
-      const [accounts, categoryCounts, neverPlayed] = await Promise.all([
+      const [accounts, categoryCounts, neverPlayed, premium] = await Promise.all([
         trackUsersModel.getAccountCounts(),
         trackUsersModel.getCategoryCounts(bounds),
         trackUsersModel.getNeverPlayedCount(bounds),
+        trackUsersModel.getPremiumCounts(),
       ]);
 
       const categories = {};
@@ -119,6 +120,7 @@ class TrackUsersService {
           otherStatus: accounts.otherStatus,
         },
         categories,
+        premium,
         neverPlayed: { users: neverPlayed, registeredAtLeastDaysAgo: NEVER_PLAYED_DAYS },
         rules: { newUserDays: NEW_USER_DAYS, asOf: bounds.today },
         snapshot: {
