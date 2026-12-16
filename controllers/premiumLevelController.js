@@ -27,16 +27,27 @@ class PremiumLevelController {
     }
   }
 
+  async warnMany(req, res, next) {
+    try {
+      const result = await service.warnMany(req.body?.userIds, Number(req.user?.id) || null);
+      const msg =
+        `Warned ${result.warned} member${result.warned === 1 ? "" : "s"}` +
+        (result.skipped.length ? `, skipped ${result.skipped.length} (already warned or not eligible).` : ".");
+      return ok(res, result, msg);
+    } catch (error) {
+      return next(error);
+    }
+  }
+
   async change(req, res, next) {
     try {
       const { action } = req.params;
       const result = await service.change(req.params.userId, action, {
         adminId: Number(req.user?.id) || null,
-        month: req.body?.month,
         note: req.body?.note,
       });
       const messages = {
-        warn: "The user now sees the target for that month.",
+        warn: "The user now sees this month's target.",
         unwarn: "The warning was removed.",
         demote: `The user is now ${result.levelName}.`,
         promote: `The user is now ${result.levelName}.`,

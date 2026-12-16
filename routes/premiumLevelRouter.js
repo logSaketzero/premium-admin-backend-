@@ -21,6 +21,9 @@ router.get("/members/:userId/history", controller.history);
 // Premium log: every join, promotion and demotion, with the admin and the reason
 router.get("/log", controller.log);
 
+// Warn many members at once (this month)
+router.post("/members/warn", controller.warnMany);
+
 // warn | unwarn | demote | promote
 router.post("/members/:userId/:action(warn|unwarn|demote|promote)", controller.change);
 

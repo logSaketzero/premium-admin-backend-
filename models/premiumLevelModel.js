@@ -56,8 +56,16 @@ class PremiumLevelModel {
     return result.affectedRows;
   }
 
+  async warnedMembers() {
+    const [rows] = await pool.query(
+      "SELECT user_id, level, warning_month FROM tbl_premium_member WHERE status = 'active' AND warning_month IS NOT NULL"
+    );
+    return rows;
+  }
+
   // Active members with this month's totals (or the warned month's, when there is a warning).
-  async listMembers({ level, search, page, limit, month }) {
+  // level "notmet": Premium / Premium Lite members below this month's target.
+  async listMembers({ level, search, page, limit, month, settings }) {
     const where = ["m.status = 'active'"];
     const params = [];
     if (LEVELS.includes(level)) {
@@ -65,6 +73,8 @@ class PremiumLevelModel {
       params.push(level);
     } else if (level === "warned") {
       where.push("m.warning_month IS NOT NULL");
+    } else if (level === "notmet") {
+      where.push("m.level IN ('premium','lite')");
     }
     if (search) {
       const like = `%${search}%`;
@@ -72,20 +82,25 @@ class PremiumLevelModel {
       params.push(like, like, search);
     }
     const whereSql = `WHERE ${where.join(" AND ")}`;
-
-    const [[{ total }]] = await pool.query(
-      `SELECT COUNT(*) AS total FROM tbl_premium_member m JOIN tbl_registration r ON r.id = m.user_id ${whereSql}`,
-      params
-    );
-    const [rows] = await pool.query(
-      `SELECT m.user_id, r.first_name, r.last_name, r.phone, m.level, m.warning_month, m.warned_at,
+    const base = `SELECT m.user_id, r.first_name, r.last_name, r.phone, m.level, m.warning_month, m.warned_at,
               m.level_changed_at, m.activated_at, ${totalsSql("m.user_id")}
          FROM tbl_premium_member m
          JOIN tbl_registration r ON r.id = m.user_id
-         ${whereSql}
-        ORDER BY (m.warning_month IS NULL), m.activated_at DESC, m.user_id
+         ${whereSql}`;
+    const baseParams = [...totalsParams(month), ...params];
+    // "Not met" needs the totals, so it filters the computed rows.
+    const notMet = level === "notmet" ? "WHERE t.deposit_total < ? OR t.bet_total < ?" : "";
+    const notMetParams = level === "notmet" ? [Number(settings?.deposit_target) || 0, Number(settings?.bet_target) || 0] : [];
+
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM (${base}) t ${notMet}`, [
+      ...baseParams,
+      ...notMetParams,
+    ]);
+    const [rows] = await pool.query(
+      `SELECT * FROM (${base}) t ${notMet}
+        ORDER BY (t.warning_month IS NULL), t.activated_at DESC, t.user_id
         LIMIT ? OFFSET ?`,
-      [...totalsParams(month), ...params, Number(limit), (Number(page) - 1) * Number(limit)]
+      [...baseParams, ...notMetParams, Number(limit), (Number(page) - 1) * Number(limit)]
     );
     return { rows, total: Number(total) || 0 };
   }

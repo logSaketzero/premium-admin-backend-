@@ -47,6 +47,13 @@ if (cluster.isMaster) {
     cluster.fork();
   }
 
+  // Premium: remove warnings of members who met the target, every 15 minutes (one process only).
+  setInterval(() => {
+    require("./services/premiumLevelService")
+      .clearMetWarnings()
+      .catch((e) => console.error("[premium-levels]", e.message));
+  }, 15 * 60 * 1000);
+
   // Restart dead workers
   cluster.on("exit", (worker) => {
 

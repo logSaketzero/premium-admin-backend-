@@ -4,7 +4,8 @@ const AppError = require("../errors/AppError");
 
 /*
 | Premium levels, all changed by hand by an admin:
-|   warn     the member sees the target for a calendar month and his progress
+|   warn     the member sees this month's target and his progress (one member, or many at once)
+|   unwarn   removes the warning; also done automatically once he meets the target (clearMetWarnings)
 |   demote   one level down (Premium -> Premium Lite -> Superactive); needs a warning first
 |   promote  one level up, e.g. after he meets the target again
 | Superactive members keep their account and the site, but have none of the Premium benefits.
@@ -12,7 +13,6 @@ const AppError = require("../errors/AppError");
 const TZ = "Asia/Kolkata";
 const LEVEL_NAMES = { premium: "Premium", lite: "Premium Lite", superactive: "Superactive" };
 const SETTING_NAMES = ["deposit_target", "bet_target", "withdrawal_limit_normal", "withdrawal_limit_benefit"];
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const nowText = () => moment().tz(TZ).format("YYYY-MM-DD HH:mm:ss");
 const currentMonth = () => moment().tz(TZ).format("YYYY-MM");
@@ -65,14 +65,55 @@ class PremiumLevelService {
     return model.getBenefits();
   }
 
+  // Removes the warning of every warned member who has met the target for his warned month, and logs it.
+  // Runs before each member list, when the member opens the site (user API) and every 15 minutes (app.js).
+  async clearMetWarnings() {
+    const settings = await this.getSettings();
+    const warned = await model.warnedMembers();
+    let cleared = 0;
+    for (const w of warned) {
+      const conn = await model.getConnection();
+      try {
+        const totals = await model.monthTotals(conn, w.user_id, monthBounds(w.warning_month));
+        if (totals.deposit < settings.deposit_target || totals.bet < settings.bet_target) continue;
+        await conn.beginTransaction();
+        const [done] = await conn.query(
+          `UPDATE tbl_premium_member SET warning_month = NULL, warned_at = NULL, warned_by = NULL
+            WHERE user_id = ? AND warning_month = ?`,
+          [w.user_id, w.warning_month]
+        );
+        if (done.affectedRows) {
+          await conn.query(
+            `INSERT INTO tbl_premium_level_log
+               (user_id, action, from_level, to_level, month, deposit_total, bet_total, deposit_target, bet_target,
+                admin_id, admin_name, note, created_at)
+             VALUES (?, 'unwarn', ?, ?, ?, ?, ?, ?, ?, NULL, 'Automatic', 'Target met', ?)`,
+            [w.user_id, w.level, w.level, w.warning_month, totals.deposit, totals.bet, settings.deposit_target,
+              settings.bet_target, nowText()]
+          );
+          cleared += 1;
+        }
+        await conn.commit();
+      } catch (error) {
+        await conn.rollback().catch(() => {});
+        console.error(`[premium-levels] clearing warning of user ${w.user_id} failed:`, error.message);
+      } finally {
+        conn.release();
+      }
+    }
+    return cleared;
+  }
+
   // Totals are for the warned month when there is a warning, otherwise for this month.
+  // level "notmet" = Premium / Premium Lite members below this month's target (the ones to warn).
   async listMembers({ level, search, page = 1, limit = 20 }) {
     const p = Math.max(1, Number(page) || 1);
     const l = Math.min(100, Math.max(1, Number(limit) || 20));
+    await this.clearMetWarnings();
     const settings = await this.getSettings();
     const thisMonth = currentMonth();
     const { rows, total } = await model.listMembers({
-      level, search: String(search || "").trim(), page: p, limit: l, month: monthBounds(thisMonth),
+      level, search: String(search || "").trim(), page: p, limit: l, month: monthBounds(thisMonth), settings,
     });
 
     const data = [];
@@ -131,7 +172,25 @@ class PremiumLevelService {
   }
 
   // One change per call, inside a transaction with the member's row locked, so two admins cannot both act on him.
-  async change(userId, action, { adminId, month, note }) {
+  // Warn many members at once (this month). Each one is a normal "warn"; members who cannot be warned are skipped.
+  async warnMany(userIds, adminId) {
+    const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+    if (!ids.length) throw new AppError("Select at least one member.", 400);
+    if (ids.length > 500) throw new AppError("Select at most 500 members at once.", 400);
+    let warned = 0;
+    const skipped = [];
+    for (const id of ids) {
+      try {
+        await this.change(id, "warn", { adminId });
+        warned += 1;
+      } catch (error) {
+        skipped.push({ userId: id, reason: error.message });
+      }
+    }
+    return { warned, skipped };
+  }
+
+  async change(userId, action, { adminId, note }) {
     const id = Number(userId);
     if (!Number.isInteger(id) || id <= 0) throw new AppError("Unknown user.", 400);
     if ((action === "demote" || action === "promote") && !noteOf(note)) {
@@ -153,9 +212,8 @@ class PremiumLevelService {
 
       if (action === "warn") {
         if (member.level === "superactive") throw new AppError("A Superactive user has no Premium level left to lose.", 400);
-        const m = month || currentMonth();
-        if (!MONTH.test(m)) throw new AppError("Choose a month like 2026-12.", 400);
-        if (m < currentMonth()) throw new AppError("The warning month cannot be in the past.", 400);
+        if (member.warning_month === currentMonth()) throw new AppError("This user is already warned for this month.", 400);
+        const m = currentMonth(); // always this month
         logMonth = m;
         Object.assign(update, { warning_month: m, warned_at: nowText(), warned_by: adminId });
       } else if (action === "unwarn") {
