@@ -134,9 +134,9 @@ class PremiumLevelModel {
     return rows;
   }
 
-  // Joins, promotions and demotions of all members, newest first.
+  // Joins, warnings, warning removals, promotions and demotions of all members, newest first.
   async listLog({ action, search, from, to, page, limit }) {
-    const where = ["l.action IN ('joined','promote','demote')"];
+    const where = ["l.action IN ('joined','warn','unwarn','promote','demote')"];
     const params = [];
     if (action) {
       where.push("l.action = ?");

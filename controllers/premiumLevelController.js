@@ -45,6 +45,7 @@ class PremiumLevelController {
       const result = await service.change(req.params.userId, action, {
         adminId: Number(req.user?.id) || null,
         note: req.body?.note,
+        fromLevel: typeof req.body?.fromLevel === "string" ? req.body.fromLevel : undefined,
       });
       const messages = {
         warn: "The user now sees this month's target.",

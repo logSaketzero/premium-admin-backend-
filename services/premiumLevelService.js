@@ -29,7 +29,7 @@ function monthBounds(month) {
 
 const noteOf = (note) => String(note ?? "").trim().slice(0, 255) || null;
 // The Premium log lists joins and level changes (warnings stay in each member's History).
-const LOG_ACTIONS = ["joined", "promote", "demote"];
+const LOG_ACTIONS = ["joined", "warn", "unwarn", "promote", "demote"];
 
 class PremiumLevelService {
   levelNames() {
@@ -118,10 +118,12 @@ class PremiumLevelService {
     });
 
     const data = [];
+    // "Target not met" is about this month, so those rows always show this month's totals (the filter uses them).
+    const thisMonthOnly = level === "notmet";
     for (const row of rows) {
       let { deposit_total: deposit, bet_total: bet } = row;
-      const month = row.warning_month || thisMonth;
-      if (row.warning_month && row.warning_month !== thisMonth) {
+      const month = thisMonthOnly ? thisMonth : row.warning_month || thisMonth;
+      if (!thisMonthOnly && row.warning_month && row.warning_month !== thisMonth) {
         const conn = await model.getConnection();
         try {
           ({ deposit, bet } = await model.monthTotals(conn, row.user_id, monthBounds(row.warning_month)));
@@ -191,7 +193,8 @@ class PremiumLevelService {
     return { warned, skipped };
   }
 
-  async change(userId, action, { adminId, note }) {
+  // fromLevel (optional): the level the admin saw. If another admin changed it meanwhile, nothing is done.
+  async change(userId, action, { adminId, note, fromLevel }) {
     const id = Number(userId);
     if (!Number.isInteger(id) || id <= 0) throw new AppError("Unknown user.", 400);
     if ((action === "demote" || action === "promote") && !noteOf(note)) {
@@ -203,6 +206,9 @@ class PremiumLevelService {
       await conn.beginTransaction();
       const member = await model.getMember(conn, id, true);
       if (!member || member.status !== "active") throw new AppError("This user is not an active Premium member.", 404);
+      if ((action === "demote" || action === "promote") && fromLevel && fromLevel !== member.level) {
+        throw new AppError(`Another admin has just changed this member's level (now ${LEVEL_NAMES[member.level]}). Refresh the list.`, 409);
+      }
 
       const levels = model.LEVELS;
       const at = levels.indexOf(member.level);
