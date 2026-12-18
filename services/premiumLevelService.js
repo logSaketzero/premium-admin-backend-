@@ -1,6 +1,7 @@
 const moment = require("moment-timezone");
 const model = require("../models/premiumLevelModel");
 const AppError = require("../errors/AppError");
+const { notifyUser } = require("../helpers/notifyUser");
 
 /*
 | Premium levels, all changed by hand by an admin:
@@ -244,6 +245,22 @@ class PremiumLevelService {
           adminId, noteOf(note), nowText()]
       );
       await conn.commit();
+
+      // Tell the user, the same way old Gaming Helper tells a user about his withdrawal (saved notice + live
+      // pop-up; an offline user gets it when he next opens the app). Never throws.
+      if (action === "warn") {
+        notifyUser(id, "premium_warned", {
+          month: logMonth,
+          deposit_target: Number(settings.deposit_target),
+          bet_target: Number(settings.bet_target),
+          level_name: LEVEL_NAMES[member.level],
+        });
+      } else if (action === "demote" || action === "promote") {
+        notifyUser(id, action === "demote" ? "premium_demoted" : "premium_promoted", {
+          level: to,
+          level_name: LEVEL_NAMES[to],
+        });
+      }
       return { userId: id, level: to, levelName: LEVEL_NAMES[to] };
     } catch (error) {
       await conn.rollback().catch(() => {});
